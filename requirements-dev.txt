@@ -1,5 +1,5 @@
-# Pins a matching homeassistant release (2026.10.3) and the pytest plugins HA's tests use.
-pytest-homeassistant-custom-component==0.13.374
+# Pins a matching homeassistant release (2026.10.4) and the pytest plugins HA's tests use.
+pytest-homeassistant-custom-component==0.13.375
 # Requirements of HA's usb component, which bluetooth depends on; the test toolkit doesn't
 # install component requirements. Keep in step with homeassistant/components/usb/manifest.json.
 aiousbwatcher==1.1.2
