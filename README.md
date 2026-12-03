@@ -49,7 +49,7 @@ of half-working; a speaker updated to firmware 3.0 later gets a repair notice an
 ### With HACS
 
 1. In HACS, open the ⋮ menu → **Custom repositories**.
-2. Add `https://github.com/Roxxas96/ha-soundboks-integration`, type **Integration**.
+2. Add `https://github.com/mariusdkm/ha-soundboks-integration`, type **Integration**.
 3. Install **SOUNDBOKS**, then restart Home Assistant.
 
 ### By hand
