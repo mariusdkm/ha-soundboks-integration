@@ -1,4 +1,8 @@
-"""The speaker as a media player: on/off, volume, mute, sound mode and the active inputs."""
+"""The speaker as a media player: on/off, volume, mute, sound mode and the active inputs.
+
+With the sound-modes-as-sources option it poses as a receiver whose inputs are the sound profiles,
+because HomeKit only offers an input picker, built from the source list, for TVs and receivers.
+"""
 
 from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
@@ -11,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_TURN_ON_ENTITY, DOMAIN
+from .const import CONF_SOUND_MODES_AS_SOURCES, CONF_TURN_ON_ENTITY, DOMAIN
 from .coordinator import SoundboksConfigEntry, SoundboksCoordinator
 from .entity import SoundboksEntity, describe_inputs
 from .protocol import SoundProfile, level_to_raw, raw_to_level
@@ -35,7 +39,6 @@ async def async_setup_entry(
 
 class SoundboksMediaPlayer(SoundboksEntity, MediaPlayerEntity):
     _attr_name = None  # the device's name
-    _attr_device_class = MediaPlayerDeviceClass.SPEAKER
     _base_features = (
         MediaPlayerEntityFeature.VOLUME_SET
         | MediaPlayerEntityFeature.VOLUME_STEP
@@ -51,11 +54,24 @@ class SoundboksMediaPlayer(SoundboksEntity, MediaPlayerEntity):
         self._attr_sound_mode_list = list(SOUND_MODES.values())
 
     @property
+    def _sound_modes_as_sources(self) -> bool:
+        return bool(self.coordinator.config_entry.options.get(CONF_SOUND_MODES_AS_SOURCES))
+
+    @property
+    def device_class(self) -> MediaPlayerDeviceClass:
+        if self._sound_modes_as_sources:
+            return MediaPlayerDeviceClass.RECEIVER
+        return MediaPlayerDeviceClass.SPEAKER
+
+    @property
     def supported_features(self) -> MediaPlayerEntityFeature:
+        features = self._base_features
+        if self._sound_modes_as_sources:
+            features |= MediaPlayerEntityFeature.SELECT_SOURCE
         # The speaker can't wake itself: turning on needs a configured helper
-        if self._turn_on_entity is None and self.coordinator.power_switch is None:
-            return self._base_features
-        return self._base_features | MediaPlayerEntityFeature.TURN_ON
+        if self._turn_on_entity is not None or self.coordinator.power_switch is not None:
+            features |= MediaPlayerEntityFeature.TURN_ON
+        return features
 
     @property
     def _turn_on_entity(self) -> str | None:
@@ -87,8 +103,14 @@ class SoundboksMediaPlayer(SoundboksEntity, MediaPlayerEntity):
 
     @property
     def source(self) -> str | None:
+        if self._sound_modes_as_sources:
+            return self.sound_mode
         data = self.coordinator.data
         return describe_inputs(data.inputs) if data is not None else None
+
+    @property
+    def source_list(self) -> list[str] | None:
+        return self.sound_mode_list if self._sound_modes_as_sources else None
 
     async def async_set_volume_level(self, volume: float) -> None:
         await self.coordinator.async_set_volume(level_to_raw(volume))
@@ -105,6 +127,10 @@ class SoundboksMediaPlayer(SoundboksEntity, MediaPlayerEntity):
                 translation_placeholders={"sound_mode": sound_mode},
             )
         await self.coordinator.async_set_profile(profile)
+
+    async def async_select_source(self, source: str) -> None:
+        # Only offered with the sound-modes-as-sources option, so a source is a sound mode
+        await self.async_select_sound_mode(source)
 
     async def async_turn_on(self) -> None:
         # Stays off until the speaker actually advertises

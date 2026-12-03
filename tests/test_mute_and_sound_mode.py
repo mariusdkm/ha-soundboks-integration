@@ -1,16 +1,22 @@
-"""Mute (volume 0 and back) and sound modes."""
+"""Mute (volume 0 and back) and sound modes, also as the sources of a receiver (for HomeKit)."""
 
 import pytest
 from homeassistant.components.media_player import (
+    ATTR_INPUT_SOURCE,
+    ATTR_INPUT_SOURCE_LIST,
     ATTR_MEDIA_VOLUME_MUTED,
     ATTR_SOUND_MODE,
     ATTR_SOUND_MODE_LIST,
     SERVICE_SELECT_SOUND_MODE,
+    SERVICE_SELECT_SOURCE,
     SERVICE_VOLUME_MUTE,
+    MediaPlayerEntityFeature,
 )
+from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_SUPPORTED_FEATURES
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from custom_components.soundboks.const import CONF_SOUND_MODES_AS_SOURCES
 from custom_components.soundboks.coordinator import SoundboksCoordinator
 from custom_components.soundboks.protocol import PROFILE_UUID, VOLUME_UUID
 
@@ -73,21 +79,46 @@ async def test_unmute_without_earlier_volume_refuses_to_guess(
     assert fake_speaker.values[VOLUME_UUID] == b"\x00"
 
 
+MODES = ["Power", "Bass+", "Indoor", "Custom"]
+# (option on?, service, its field): a plain speaker, and a receiver whose sources are the modes
+SELECTORS = [
+    (False, SERVICE_SELECT_SOUND_MODE, ATTR_SOUND_MODE),
+    (True, SERVICE_SELECT_SOUND_MODE, ATTR_SOUND_MODE),
+    (True, SERVICE_SELECT_SOURCE, ATTR_INPUT_SOURCE),
+]
+
+
+def entry_with(as_sources: bool):
+    return make_entry(**({CONF_SOUND_MODES_AS_SOURCES: True} if as_sources else {}))
+
+
+@pytest.mark.parametrize(("as_sources", "service", "field"), SELECTORS)
 async def test_sound_mode_follows_profile(
-    hass: HomeAssistant, coordinator: SoundboksCoordinator, fake_speaker: FakeSpeaker
+    hass: HomeAssistant, fake_speaker: FakeSpeaker, as_sources: bool, service: str, field: str
 ):
+    await setup_present(hass, entry_with(as_sources))
     attributes = hass.states.get(PLAYER).attributes
     assert attributes[ATTR_SOUND_MODE] == "Power"
-    assert attributes[ATTR_SOUND_MODE_LIST] == ["Power", "Bass+", "Indoor", "Custom"]
-    await call_player(hass, SERVICE_SELECT_SOUND_MODE, **{ATTR_SOUND_MODE: "Indoor"})
+    assert attributes[ATTR_SOUND_MODE_LIST] == MODES
+    assert attributes[ATTR_DEVICE_CLASS] == ("receiver" if as_sources else "speaker")
+    assert attributes.get(ATTR_INPUT_SOURCE_LIST) == (MODES if as_sources else None)
+    assert attributes[ATTR_INPUT_SOURCE] == ("Power" if as_sources else "Bluetooth")
+    can_select_source = attributes[ATTR_SUPPORTED_FEATURES] & MediaPlayerEntityFeature.SELECT_SOURCE
+    assert bool(can_select_source) is as_sources
+
+    await call_player(hass, service, **{field: "Indoor"})
     assert fake_speaker.values[PROFILE_UUID][0] == 2
-    assert hass.states.get(PLAYER).attributes[ATTR_SOUND_MODE] == "Indoor"
+    attributes = hass.states.get(PLAYER).attributes
+    assert attributes[ATTR_SOUND_MODE] == "Indoor"
+    assert attributes[ATTR_INPUT_SOURCE] == ("Indoor" if as_sources else "Bluetooth")
 
 
+@pytest.mark.parametrize(("as_sources", "service", "field"), SELECTORS[1:])
 async def test_unknown_sound_mode_rejected(
-    hass: HomeAssistant, coordinator: SoundboksCoordinator, fake_speaker: FakeSpeaker
+    hass: HomeAssistant, fake_speaker: FakeSpeaker, as_sources: bool, service: str, field: str
 ):
+    await setup_present(hass, entry_with(as_sources))
     fake_speaker.writes.clear()  # the setup poll's own serial read (gla)
     with pytest.raises(ServiceValidationError):
-        await call_player(hass, SERVICE_SELECT_SOUND_MODE, **{ATTR_SOUND_MODE: "Loud"})
+        await call_player(hass, service, **{field: "Loud"})
     assert fake_speaker.writes == []

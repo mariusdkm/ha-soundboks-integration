@@ -14,7 +14,7 @@ One device per speaker, with:
 
 | Entity | What it does |
 |---|---|
-| Media player | On/off state, volume (set, up, down), **turn off** (and **turn on** when a power switch or turn-on action is set), and the active inputs as its source |
+| Media player | On/off state, volume (set, up, down), **turn off** (and **turn on** when a power switch or turn-on action is set), and the active inputs as its source (or the sound profiles, see [Options](#options)) |
 | Sound profile (select) | Power, Bass+ or Indoor. Shows "Custom" when a custom EQ was set from the app |
 | Stereo role (select) | Mono, Left or Right |
 | Active inputs (sensor) | What is playing right now, e.g. "AUX" or "Bluetooth". A change shows once it held for 3 seconds, which hides the speaker's in-between states while its amplifier winds down |
@@ -96,6 +96,12 @@ set optional helpers. The helpers are blank by default, and nothing changes unti
 - **Battery sensor**: this speaker doesn't report its battery over Bluetooth. If you measure it
   another way, pick that sensor here and the speaker's device gets a **Battery** sensor that
   follows it. It keeps its value while the speaker is off.
+- **Sound profiles as inputs (for HomeKit)** (off by default): the media player poses as a
+  receiver whose inputs are the sound profiles (Power, Bass+, Indoor, Custom). Apple Home only
+  offers an input picker for TVs and receivers, so with this on and the media player exposed by
+  the HomeKit Bridge integration in accessory mode, the speaker gets a tile with power and a
+  profile picker. Its source then shows the sound profile instead of the active inputs, which stay
+  on the **Active inputs** sensor.
 
 ## How the connection is shared
 

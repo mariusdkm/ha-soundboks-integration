@@ -15,6 +15,9 @@ CONF_POWER_SWITCH = "power_switch"
 # Options: seconds the link stays open after a command (0 = stay connected), seconds between polls
 CONF_IDLE_TIMEOUT = "idle_timeout"
 CONF_POLL_INTERVAL = "poll_interval"
+# Option: show the media player as a receiver whose inputs are the sound profiles, so HomeKit
+# (which builds its input picker from the source list) can switch them. Off: source = active inputs.
+CONF_SOUND_MODES_AS_SOURCES = "sound_modes_as_sources"
 MANUFACTURER = "SOUNDBOKS ApS"
 
 # Polls only catch changes made outside HA (the knob, the app). Every poll is a connection, and

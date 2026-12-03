@@ -13,6 +13,7 @@ from custom_components.soundboks.const import (
     CONF_IDLE_TIMEOUT,
     CONF_POLL_INTERVAL,
     CONF_POWER_SWITCH,
+    CONF_SOUND_MODES_AS_SOURCES,
     CONF_TURN_ON_ENTITY,
 )
 
@@ -31,8 +32,12 @@ async def configure(hass: HomeAssistant, entry: MockConfigEntry, user_input: dic
     return result
 
 
-# What the form fills in when nobody changes the link settings
-LINK_DEFAULTS = {CONF_IDLE_TIMEOUT: 30.0, CONF_POLL_INTERVAL: 180.0}
+# What the form fills in when nobody changes the link settings or the receiver toggle
+LINK_DEFAULTS = {
+    CONF_IDLE_TIMEOUT: 30.0,
+    CONF_POLL_INTERVAL: 180.0,
+    CONF_SOUND_MODES_AS_SOURCES: False,
+}
 
 ALL_OPTIONS = {
     CONF_POWER_SWITCH: "switch.speaker_plug",
@@ -46,6 +51,7 @@ ALL_OPTIONS = {
     [
         ({}, ALL_OPTIONS),
         ({}, {CONF_POWER_SWITCH: "switch.speaker_plug"}),
+        ({}, {CONF_SOUND_MODES_AS_SOURCES: True}),
         (ALL_OPTIONS, {}),  # cleared
     ],
 )

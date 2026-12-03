@@ -18,6 +18,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -32,6 +33,7 @@ from .const import (
     CONF_PIN,
     CONF_POLL_INTERVAL,
     CONF_POWER_SWITCH,
+    CONF_SOUND_MODES_AS_SOURCES,
     CONF_TURN_ON_ENTITY,
     DOMAIN,
     IDLE_TIMEOUT,
@@ -282,6 +284,10 @@ class SoundboksOptionsFlow(OptionsFlowWithReload):
                     CONF_POLL_INTERVAL,
                     default=options.get(CONF_POLL_INTERVAL, POLL_INTERVAL.total_seconds()),
                 ): seconds_selector(MIN_POLL_INTERVAL.total_seconds(), MAX_POLL_INTERVAL),
+                vol.Required(
+                    CONF_SOUND_MODES_AS_SOURCES,
+                    default=options.get(CONF_SOUND_MODES_AS_SOURCES, False),
+                ): BooleanSelector(),
                 vol.Optional(
                     CONF_POWER_SWITCH,
                     description={"suggested_value": options.get(CONF_POWER_SWITCH)},
