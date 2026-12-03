@@ -6,6 +6,8 @@ on:
     # Releases (v0.2.0) and release candidates (v0.2.0-rc.0): see CONTRIBUTING.md
     tags: [v*.*.*]
   pull_request:
+  # The Actions tab's "Run workflow" button: a check without pushing (the release job needs a tag)
+  workflow_dispatch:
 
 permissions:
   contents: read
