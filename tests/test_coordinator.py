@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.bluetooth import (
-    MONOTONIC_TIME,
     BluetoothChange,
     async_clear_advertisement_history,
     async_get_advertisement_callback,
@@ -27,6 +26,7 @@ from .conftest import (
     ADDRESS,
     FakeSpeaker,
     advertise,
+    clock,
     go_unavailable,
     make_ble_device,
     make_entry,
@@ -41,7 +41,7 @@ pytestmark = pytest.mark.usefixtures("enable_bluetooth")
 
 def later(seconds: float):
     """Make the coordinator's clock run seconds ahead of the advertisements."""
-    now = MONOTONIC_TIME()
+    now = clock()
     return patch(
         "custom_components.soundboks.coordinator.MONOTONIC_TIME", return_value=now + seconds
     )

@@ -1,6 +1,7 @@
 """Shared fixtures: a fake speaker standing in for the BLE stack."""
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -11,7 +12,6 @@ from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.bluetooth import (
-    MONOTONIC_TIME,
     BluetoothServiceInfoBleak,
     async_clear_advertisement_history,
     async_get_advertisement_callback,
@@ -215,9 +215,42 @@ def make_service_info(
         device=make_ble_device(),
         advertisement=None,
         connectable=True,
-        time=MONOTONIC_TIME() - age,
+        time=clock() - age,
         tx_power=None,
     )
+
+
+def clock() -> float:
+    """The monotonic clock the coordinator and the adverts made here share: freezegun moves it.
+
+    HA's MONOTONIC_TIME is clock_gettime(CLOCK_MONOTONIC_COARSE) on Linux, which freezegun can't
+    move, so an advertisement never got older in a test there. freezegun's own time.monotonic jumps
+    to the frozen date's epoch seconds, so an advert made before the freezer started (fixture
+    order isn't fixed) would look decades old. This is the real monotonic clock, shifted by how far
+    a freezer has moved time.time() from real time: continuous when a freezer starts, and from
+    then on it only moves with freezer.tick(). clock_gettime() is the one time function freezegun
+    leaves alone (it swaps every module attribute that is time.monotonic or time.time).
+    """
+    real_now = time.clock_gettime(time.CLOCK_REALTIME)
+    return time.clock_gettime(time.CLOCK_MONOTONIC) + (time.time() - real_now)
+
+
+@pytest.fixture(autouse=True)
+def coordinator_uses_test_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("custom_components.soundboks.coordinator.MONOTONIC_TIME", clock)
+
+
+@pytest.fixture(autouse=True)
+def freeze_before_bluetooth(request: pytest.FixtureRequest) -> None:
+    """Start a test's freezer before HA's Bluetooth manager, which autouse puts first.
+
+    The manager schedules its 5-minute sweep on the event loop's clock. Scheduled before the
+    freezer, that sweep is overdue the moment freezegun moves the loop's clock to the frozen
+    date's epoch seconds, and it drops every advert no real scanner saw: ours, at a random point
+    in setup. Started first, the sweep only runs once a test ticks 5 minutes on.
+    """
+    if "freezer" in request.fixturenames:
+        request.getfixturevalue("freezer")
 
 
 @pytest.fixture
