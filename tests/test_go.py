@@ -96,18 +96,31 @@ async def test_eq_read_and_written(fake_speaker: FakeSpeaker):
     assert fake_speaker.values[PROFILE_UUID] == bytes([3, 71, 61, 51, 51, 41, 31])
 
 
+async def test_partial_service_list_read_again(fake_speaker: FakeSpeaker, clearing: Clearing):
+    """The BlueZ race on a new device object: reconnecting without the cache gets the full list."""
+    fake_speaker.racing = {VOLUME_UUID, PROFILE_UUID}
+    client = SoundboksClient(bluez_device(), None)
+    await client.read_state()  # raised unreachable before
+    assert fake_speaker.connect_count == 2
+    assert fake_speaker.clients[0].is_connected is False  # the partial link isn't left open
+    clearing.clear_cache.assert_not_awaited()  # removing the device would start the race again
+    await client.read_state()
+    assert fake_speaker.connect_count == 3  # the list is complete now: no more rereads
+
+
 async def test_bad_table_is_cleared_and_retried_later(
     fake_speaker: FakeSpeaker, clearing: Clearing, monkeypatch: pytest.MonkeyPatch
 ):
     """A table lacking the controls: cleared, and cleared again if it comes back bad.
 
-    It comes back bad when it was read again while the speaker booted, or the speaker really
-    lacks the controls; the retry window keeps the latter from clearing it at every poll.
+    Only when it still lacks them read again: a BR/EDR leftover, or the speaker really lacks the
+    controls; the retry window keeps the latter from clearing it at every poll.
     """
     fake_speaker.hidden = {VOLUME_UUID}
     client = SoundboksClient(bluez_device(), None)
     with pytest.raises(SpeakerUnreachableError):
         await client.read_state()
+    assert fake_speaker.connect_count == 2
     clearing.clear_cache.assert_awaited_once_with(ADDRESS)
     clearing.forget.assert_not_awaited()  # clearing the copy removed BlueZ's device already
     assert client.is_connected is False
@@ -144,10 +157,11 @@ async def test_bad_table_of_a_paired_speaker_left_alone(
 
 
 async def test_stale_table_left_alone_off_bluez(fake_speaker: FakeSpeaker, clearing: Clearing):
-    """Through a proxy there is no BlueZ table to clear: just report the speaker unsupported."""
+    """Through a proxy there is no BlueZ table to clear, nor its race: report it unsupported."""
     fake_speaker.hidden = {VOLUME_UUID}
     with pytest.raises(UnsupportedSpeakerError):
         await SoundboksClient(make_ble_device(), None).check_supported()
+    assert fake_speaker.connect_count == 1
     clearing.clear_cache.assert_not_awaited()
 
 

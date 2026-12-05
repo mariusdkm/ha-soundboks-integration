@@ -82,7 +82,8 @@ AUTO_BOOT_WAIT = 3.0
 REBOOT_ATTEMPTS = 5
 REBOOT_RETRY_DELAY = 3.0
 LINK_ERRORS = (BleakError, TimeoutError)
-# A table read while the speaker boots can be partial too: clearing it is retried this often
+# A table still lacking the controls after a fresh read is cleared at most this often: one that
+# comes back bad right after clearing is the speaker's real table
 STALE_TABLE_RETRY = 60.0
 
 
@@ -352,16 +353,23 @@ class SoundboksClient:
         await prefer_le(self._ble_device)
         # A link we don't own would make this connection fail: see close_orphaned_link
         await close_stale_connections(self._ble_device)
-        try:
-            client = await establish_connection(
-                BleakClientWithServiceCache,
-                self._ble_device,
-                self._ble_device.name or self._ble_device.address,
-                disconnected_callback=self._on_disconnected,
-                max_attempts=CONNECT_ATTEMPTS,
+        client = await self._establish(self._ble_device, use_services_cache=True)
+        if bluez_path(self._ble_device) is not None and self._missing_required(client):
+            # On a new device object BlueZ (5.85 and master) can signal ServicesResolved before
+            # the services' InterfacesAdded, and bleak then caches the partial list (bleak#1806;
+            # the patch in bluez#1489 targets another trigger and was not merged). A Go hit it on
+            # 7 of 10 first connections after its BlueZ device was created (it booted, or the
+            # device was removed), and never on the reconnect that read the list again.
+            _LOGGER.debug(
+                "%s's service list lacks %s, reading it again",
+                self._ble_device.address,
+                self._missing_required(client),
             )
-        except LINK_ERRORS as err:
-            raise SpeakerUnreachableError(UNREACHABLE_MESSAGE) from err
+            try:
+                await client.disconnect()
+            except LINK_ERRORS:
+                _LOGGER.debug("Error while disconnecting", exc_info=True)
+            client = await self._establish(self._ble_device, use_services_cache=False)
         self._client = client
         self._authenticated = False
         self._responses = asyncio.Queue()
@@ -386,6 +394,19 @@ class SoundboksClient:
                 _LOGGER.debug("Could not subscribe to the sound status", exc_info=True)
         return client
 
+    async def _establish(self, device: BLEDevice, *, use_services_cache: bool) -> BleakClient:
+        try:
+            return await establish_connection(
+                BleakClientWithServiceCache,
+                device,
+                device.name or device.address,
+                disconnected_callback=self._on_disconnected,
+                max_attempts=CONNECT_ATTEMPTS,
+                use_services_cache=use_services_cache,
+            )
+        except LINK_ERRORS as err:
+            raise SpeakerUnreachableError(UNREACHABLE_MESSAGE) from err
+
     @staticmethod
     def _missing_required(client: BleakClient) -> list[str]:
         return [uuid for uuid in REQUIRED_UUIDS if client.services.get_characteristic(uuid) is None]
@@ -393,10 +414,10 @@ class SoundboksClient:
     async def _clear_stale_table(self) -> bool:
         """Forget the speaker in BlueZ, in case its GATT table is bad; at most once a while.
 
-        A table can be a BR/EDR leftover, or partial because it was read while the speaker
-        booted. True when it cleared it: the link is dropped, and the next connection reads the
-        table afresh. Only for an unpaired speaker behind a local BlueZ adapter; elsewhere the
-        table is what it is.
+        For a table that lacks the controls even when read again: a BR/EDR leftover in BlueZ.
+        True when it cleared it: the link is dropped, and the next connection reads the table
+        afresh. Only for an unpaired speaker behind a local BlueZ adapter; elsewhere the table is
+        what it is.
         """
         device = self._ble_device
         if device is None or bluez_path(device) is None:
@@ -416,8 +437,8 @@ class SoundboksClient:
             # bleak-retry-connector had no copy, so nothing removed BlueZ's yet
             await forget_device(device)
         _LOGGER.warning(
-            "%s lacked its control characteristics: a table cached from a classic Bluetooth "
-            "connection, or read while it started. Cleared it, the next connection reads it again",
+            "%s lacked its control characteristics even when read again, likely a table cached "
+            "from a classic Bluetooth connection. Cleared it, the next connection reads it again",
             device.address,
         )
         return True

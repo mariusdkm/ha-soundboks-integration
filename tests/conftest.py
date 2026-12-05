@@ -91,6 +91,9 @@ class FakeSpeaker:
     serial: tuple[str, str] = (SERIAL_TX_UUID, SERIAL_RX_UUID)
     # Characteristics missing from the GATT table the next connections see
     hidden: set[str] = field(default_factory=set)
+    # Characteristics missing from bleak's service list, as after the BlueZ race on a new device
+    # object, until a connection reads the list without the cache
+    racing: set[str] = field(default_factory=set)
     # Connects that fail right after a power write, as a speaker restarting its radio would
     failing_connects_after_power_write: int = 0
     writes: list[tuple[str, bytes]] = field(default_factory=list)
@@ -110,7 +113,7 @@ class FakeSpeaker:
 
 class FakeServices:
     def __init__(self, speaker: FakeSpeaker) -> None:
-        self._uuids = (set(speaker.values) | set(speaker.serial)) - speaker.hidden
+        self._uuids = (set(speaker.values) | set(speaker.serial)) - speaker.hidden - speaker.racing
 
     def get_characteristic(self, uuid: str) -> object | None:
         return object() if uuid in self._uuids else None
@@ -183,13 +186,17 @@ class FakeBleakClient:
 def fake_speaker() -> Iterator[FakeSpeaker]:
     speaker = FakeSpeaker()
 
-    async def establish_connection(client_class, device, name, disconnected_callback=None, **_):
+    async def establish_connection(
+        client_class, device, name, disconnected_callback=None, use_services_cache=True, **_
+    ):
         if speaker.unreachable:
             raise BleakError("device not found")
         if speaker.failing_connects:
             speaker.failing_connects -= 1
             raise BleakError("device not found")
         speaker.connect_count += 1
+        if not use_services_cache:
+            speaker.racing = set()
         speaker.client = FakeBleakClient(speaker, disconnected_callback)
         speaker.clients.append(speaker.client)
         return speaker.client
