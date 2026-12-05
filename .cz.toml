@@ -1,6 +1,6 @@
 [tool.commitizen]
 name = "cz_conventional_commits"
-version = "0.4.0"
+version = "0.4.1"
 tag_format = "v$version"
 # 0.2.0-rc.0, not PEP 440's 0.2.0rc0: CI marks tags containing "-rc" as prereleases
 version_scheme = "semver2"
